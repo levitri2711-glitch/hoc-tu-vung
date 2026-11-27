@@ -329,10 +329,10 @@
         if (!sentence) return ta.focus();
         const btn = box.querySelector('#check');
         btn.disabled = true; btn.textContent = 'Đang chấm…';
-        const cfg = LS.get('vol.config', {});
+        const cfg = A.can.isDemo() ? VolDemo.DEMO_CONFIG : LS.get('vol.config', {});
         let lt = [];
         if (cfg.api_languagetool !== 'off') {
-          const r = await G.languageTool(sentence, (status) => Api.call('reportCost', { source: 'languagetool', status }).catch(() => {}));
+          const r = await G.languageTool(sentence, (status) => { if (!A.can.isDemo()) Api.call('reportCost', { source: 'languagetool', status }).catch(() => {}); });
           lt = r || [];
         }
         const family = (opts.allWords || []).filter((x) => x.family_id === w.family_id).map((x) => x.word);
@@ -365,14 +365,17 @@
     const wrong = results.filter((r) => !r.passed);
     box.innerHTML = html`<div class="card"><h2 style="margin-top:0">${title}</h2>
       <p><b style="font-size:28px">${ok}/${results.length}</b> bài đạt</p>
+      ${A.can.isDemo() ? Vol.raw('<p class="notice warn small">Bản demo: kết quả bài tập vừa làm <b>không được lưu lại</b> và không thay đổi tiến trình mẫu.</p>') : ''}
       ${wrong.length ? html`<p class="muted">Cần ôn lại:</p><div class="chips">${{ __html: wrong.map((r) => `<span class="chip">${esc(r.item.w.word)}</span>`).join('') }}</div>` : ''}
-      <div class="row" style="margin-top:12px"><a class="btn primary" href="#/">Về trang chủ</a><a class="btn" href="${backHref}">Quay lại</a></div></div>`;
+      <div class="row" style="margin-top:12px"><a class="btn primary" href="#/">Về trang chủ</a><a class="btn" href="${backHref}">Quay lại</a>${A.can.isDemo() ? Vol.raw('<button type="button" class="btn" data-demo-login>Đăng nhập</button>') : ''}</div></div>`;
   }
 
   // ---------- Luyện tập tự do ----------
   async function viewPractice(m, q) {
     const id = m[1];
     if (!A.can.learn()) return A.fail('decks', 'Tài khoản Viewer không làm bài tập được.');
+    const d0 = Data.deck(id);
+    if (d0 && d0.locked) return A.shell('decks', A.lockedNotice(d0.title, 'Chủ điểm này bị làm mờ và khoá trong bản demo. Đăng nhập để luyện tập toàn bộ 18 bộ VOL.'));
     A.loading('decks');
     let pack;
     try { pack = await Data.words(id); } catch (e) { return A.fail('decks', e); }
@@ -388,10 +391,11 @@
     A.setCleanup(runExercises(box, items, {
       allWords: pack.words,
       onResult: (item, passed, detail) => {
+        if (A.can.isDemo()) return;
         if (!Progress.get(item.w.word_id)) Progress.put(S.newProgress(item.w.word_id, new Date(), Progress.reminder()));
         Progress.log({ word_id: item.w.word_id, skill: item.skill, type: item.type, passed, mode: 'practice', detail });
       },
-      onFinish: (results) => summary(box, results, 'Hoàn thành luyện tập', '#/deck/' + id),
+      onFinish: (results) => summary(box, results, A.can.isDemo() ? 'Hoàn thành luyện tập thử (không lưu)' : 'Hoàn thành luyện tập', '#/deck/' + id),
     }));
   }
 
@@ -438,12 +442,13 @@
         A.setCleanup(runExercises(box, items, {
           allWords: pool,
           onResult: (item, passed, detail) => {
+            if (A.can.isDemo()) return;
             const p = Progress.get(item.w.word_id);
             const q = S.review(p, passed, new Date(), Progress.reminder(), { maintenance: Progress.maintenance() });
             Progress.put(q);
             Progress.log({ word_id: item.w.word_id, skill: item.skill, type: item.type, passed, mode: 'review', flash: flashOk[item.w.word_id], level: q.level, detail });
           },
-          onFinish: (results) => summary(box, results, 'Hoàn thành phiên ôn', '#/review'),
+          onFinish: (results) => summary(box, results, A.can.isDemo() ? 'Hoàn thành phiên ôn thử (không lưu)' : 'Hoàn thành phiên ôn', '#/review'),
         }));
       },
     }));

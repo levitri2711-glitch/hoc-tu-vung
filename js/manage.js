@@ -188,6 +188,7 @@ ${list}`;
   }
 
   async function viewAdd(m) {
+    if (A.can.isDemo()) return A.shell('decks', A.lockedNotice('Chức năng khoá ở bản demo', 'Bản demo chỉ cho phép xem thử và làm bài tập mẫu — không thể tạo bộ, thêm từ hay thay đổi ứng dụng. Đăng nhập để dùng đầy đủ.'));
     const id = m[1];
     const d = Data.deck(id);
     if (!d || !d.can_edit) return A.fail('decks', 'Bạn không thêm từ được vào bộ này.');
@@ -314,6 +315,7 @@ ${list}`;
   }
 
   function viewNewDeck() {
+    if (A.can.isDemo()) return A.shell('decks', A.lockedNotice('Chức năng khoá ở bản demo', 'Bản demo chỉ cho phép xem thử và làm bài tập mẫu — không thể tạo bộ, thêm từ hay thay đổi ứng dụng. Đăng nhập để dùng đầy đủ.'));
     if (!A.can.learn()) return A.fail('decks', 'Tài khoản Viewer không tạo được bộ từ.');
     const canPublic = A.can.edit();
     A.shell('decks', `<div class="narrow"><h1>Tạo bộ từ</h1>
@@ -335,6 +337,7 @@ ${list}`;
   }
 
   function viewShare(m) {
+    if (A.can.isDemo()) return A.shell('decks', A.lockedNotice('Chức năng khoá ở bản demo', 'Bản demo chỉ cho phép xem thử và làm bài tập mẫu — không thể tạo bộ, thêm từ hay thay đổi ứng dụng. Đăng nhập để dùng đầy đủ.'));
     const id = m[1];
     const d = Data.deck(id);
     if (!d || !d.can_edit) return A.fail('decks', 'Bạn không chia sẻ được bộ này.');

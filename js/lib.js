@@ -6,11 +6,40 @@
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* bộ nhớ đầy hoặc bị chặn */ } },
     del(k) { try { localStorage.removeItem(k); } catch (e) { /* bỏ qua */ } },
   };
+  const SS = {
+    get(k, d) { try { const v = sessionStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* bỏ qua */ } },
+    del(k) { try { sessionStorage.removeItem(k); } catch (e) { /* bỏ qua */ } },
+  };
+  const demoPrefs = { voice: '', rate: 0.9, autosay: true, theme: 'auto' };
+  function resetDemoPrefs() { Object.assign(demoPrefs, { voice: '', rate: 0.9, autosay: true, theme: 'auto' }); }
 
   // ---------- API ----------
   const Api = {
     session: LS.get('vol.session', null),
+    demo: SS.get('vol.demo', false) === true,
+    isDemo() { return !!Api.demo; },
+    isActive() { return !!(Api.session || Api.demo); },
+    enterDemo() {
+      if (!window.VolDemo) return false;
+      Api.demo = true;
+      SS.set('vol.demo', true);
+      Data.decks = [];
+      resetDemoPrefs();
+      Object.assign(Progress, { items: VolDemo.initialProgress(new Date()), pending: {}, attempts: [] });
+      return true;
+    },
+    exitDemo() {
+      Api.demo = false;
+      SS.del('vol.demo');
+      Data.decks = [];
+      resetDemoPrefs();
+      Object.assign(Progress, { items: {}, pending: {}, attempts: [] });
+    },
     async call(action, payload) {
+      if (Api.isDemo() && !['appInfo', 'requestLogin', 'verifyLogin'].includes(action)) {
+        return Promise.resolve().then(() => VolDemo.call(action, payload));
+      }
       let res;
       try {
         res = await fetch(CFG.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, payload: payload || {}, session: Api.session }) });
@@ -24,8 +53,8 @@
       }
       return data.data;
     },
-    setSession(s) { Api.session = s; LS.set('vol.session', s); },
-    logout() { Api.session = null; ['vol.session', 'vol.user', 'vol.progress', 'vol.pending', 'vol.notified', 'vol.decks'].forEach(LS.del); Object.assign(Progress, { items: {}, pending: {}, attempts: [] }); },
+    setSession(s) { Api.demo = false; SS.del('vol.demo'); Api.session = s; LS.set('vol.session', s); },
+    logout() { Api.demo = false; SS.del('vol.demo'); Api.session = null; ['vol.session', 'vol.user', 'vol.progress', 'vol.pending', 'vol.notified', 'vol.decks'].forEach(LS.del); Object.assign(Progress, { items: {}, pending: {}, attempts: [] }); },
   };
 
   // ---------- IndexedDB (bộ nhớ đệm bộ từ) ----------
@@ -67,11 +96,19 @@
   // ---------- Dữ liệu bộ từ ----------
   const Data = {
     decks: [],
-    async loadDecks() { Data.decks = await Api.call('listDecks'); LS.set('vol.decks', Data.decks); return Data.decks; },
+    async loadDecks() {
+      Data.decks = await Api.call('listDecks');
+      if (!Api.isDemo()) LS.set('vol.decks', Data.decks);
+      return Data.decks;
+    },
     deck(id) { return Data.decks.find((d) => d.deck_id === id); },
     children(id) { return Data.decks.filter((d) => d.parent_id === id); },
     // Lấy từ của bộ (có cache theo updated_at); trả về từ đã tách cột.
     async words(deckId, force) {
+      if (Api.isDemo()) {
+        const pack = await Api.call('deckWords', { deck_id: deckId });
+        return { deck: pack.deck, words: pack.words.map((w) => Object.assign(VolParse.parseWord(w), { admin_note: '' })) };
+      }
       const d = Data.deck(deckId);
       const key = 'words:' + deckId + ':' + (Api.session ? Api.session.slice(-12) : '');
       const cached = await Cache.get(key);
@@ -88,6 +125,9 @@
 
   // Đoạn văn gốc của bộ con (bài đọc / transcript), có cache.
   Data.passages = async function (subId) {
+    if (Api.isDemo()) {
+      try { return await Api.call('deckPassages', { deck_id: subId }); } catch (e) { return []; }
+    }
     const key = 'passages:' + subId;
     let v = await Cache.get(key);
     if (!v) {
@@ -104,13 +144,23 @@
     attempts: [],
     timer: null,
     load() {
+      if (Api.isDemo()) {
+        Progress.items = window.VolDemo ? VolDemo.initialProgress(new Date()) : {};
+        Progress.pending = {};
+        Progress.attempts = [];
+        return;
+      }
       Progress.items = LS.get('vol.progress', {});
       const q = LS.get('vol.pending', null);
       if (q) { Object.assign(Progress.pending, q.items || {}); Progress.attempts = (q.attempts || []).concat(Progress.attempts); }
       if (Object.keys(Progress.pending).length || Progress.attempts.length) Progress.schedule();
     },
-    persistQueue() { LS.set('vol.pending', { items: Progress.pending, attempts: Progress.attempts.slice(-500) }); },
+    persistQueue() { if (!Api.isDemo()) LS.set('vol.pending', { items: Progress.pending, attempts: Progress.attempts.slice(-500) }); },
     async pull() {
+      if (Api.isDemo()) {
+        Progress.items = window.VolDemo ? VolDemo.initialProgress(new Date()) : {};
+        return;
+      }
       const r = await Api.call('getProgress');
       Object.entries(r.items || {}).forEach(([k, v]) => {
         const cur = Progress.items[k];
@@ -120,15 +170,22 @@
     },
     get(id) { return Progress.items[id] || null; },
     put(p) {
+      if (Api.isDemo()) return;
       Progress.items[p.word_id] = p;
       Progress.pending[p.word_id] = p;
       LS.set('vol.progress', Progress.items);
       Progress.persistQueue();
       Progress.schedule();
     },
-    log(a) { Progress.attempts.push(Object.assign({ at: new Date().toISOString() }, a)); Progress.persistQueue(); Progress.schedule(); },
-    schedule() { clearTimeout(Progress.timer); Progress.timer = setTimeout(Progress.flush, 4000); },
+    log(a) {
+      if (Api.isDemo()) return;
+      Progress.attempts.push(Object.assign({ at: new Date().toISOString() }, a));
+      Progress.persistQueue();
+      Progress.schedule();
+    },
+    schedule() { if (!Api.isDemo()) { clearTimeout(Progress.timer); Progress.timer = setTimeout(Progress.flush, 4000); } },
     async flush() {
+      if (Api.isDemo()) return;
       const items = Progress.pending;
       const attempts = Progress.attempts;
       if (!Object.keys(items).length && !attempts.length) return;
@@ -139,14 +196,15 @@
     },
     // Bỏ lịch ôn của các từ thuộc bộ đã xoá (word_id = <deck_id>-<số>); máy chủ cũng nhận bản ghi xoá.
     forget(deckIds) {
+      if (Api.isDemo()) return 0;
       const gone = Object.keys(Progress.items).filter((k) => deckIds.includes(k.replace(/-[^-]+$/, '')));
       gone.forEach((k) => { delete Progress.items[k]; delete Progress.pending[k]; });
       LS.set('vol.progress', Progress.items);
       Progress.persistQueue();
       return gone.length;
     },
-    reminder() { const u = LS.get('vol.user', {}); return (u && u.reminder_hour) || (LS.get('vol.config', {}).reminder_hour) || '22:00'; },
-    maintenance() { return LS.get('vol.config', {}).maintenance === 'true'; },
+    reminder() { if (Api.isDemo()) return '22:00'; const u = LS.get('vol.user', {}); return (u && u.reminder_hour) || (LS.get('vol.config', {}).reminder_hour) || '22:00'; },
+    maintenance() { if (Api.isDemo()) return false; return LS.get('vol.config', {}).maintenance === 'true'; },
   };
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') Progress.flush(); });
   window.addEventListener('pagehide', () => Progress.flush());
@@ -162,7 +220,7 @@
       speechSynthesis.onvoiceschanged = load;
     },
     pick() {
-      const want = LS.get('vol.voice', '');
+      const want = Api.isDemo() ? demoPrefs.voice : LS.get('vol.voice', '');
       return Speech.voices.find((v) => v.voiceURI === want) || Speech.voices.find((v) => /en[-_]GB/i.test(v.lang)) || Speech.voices[0] || null;
     },
     say(text, rate) {
@@ -171,7 +229,7 @@
       const u = new SpeechSynthesisUtterance(text);
       const v = Speech.pick();
       if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'en-GB';
-      u.rate = rate || LS.get('vol.rate', 0.9);
+      u.rate = rate || (Api.isDemo() ? demoPrefs.rate : LS.get('vol.rate', 0.9));
       speechSynthesis.speak(u);
       return true;
     },
@@ -224,5 +282,5 @@
     mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v5"/></svg>',
   };
 
-  window.Vol = { CFG, LS, Api, Cache, Data, Progress, Speech, esc, html, raw, toast, shuffle, ICON };
+  window.Vol = { CFG, LS, SS, Api, Cache, Data, Progress, Speech, demoPrefs, resetDemoPrefs, esc, html, raw, toast, shuffle, ICON };
 })();

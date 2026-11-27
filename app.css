@@ -328,3 +328,28 @@ details.more summary { color: var(--accent); font-weight: 600; font-size: .93em;
   .fc-bar kbd { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .fc-inner, .progress-line > i, .modal { transition: none; animation: none; } }
+
+/* ---------- Bản demo & thẻ khoá ---------- */
+.btn.demo-cta { border: 1.5px solid var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; min-height: 48px; }
+.btn.demo-cta:hover { filter: brightness(.97); }
+.or-sep { display: flex; align-items: center; gap: 12px; margin: 14px 0; color: var(--muted); font-size: 13px; }
+.or-sep::before, .or-sep::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+.demo-bar { display: flex; align-items: center; gap: 8px; margin-left: 8px; flex: none; }
+.demo-pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 99px; border: 1px solid var(--border); background: var(--surface); font-size: 13px; font-weight: 600; color: var(--text); white-space: nowrap; }
+.demo-pill i { width: 8px; height: 8px; border-radius: 50%; background: #d97706; display: inline-block; }
+.demo-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; padding: 11px 16px; margin-bottom: 18px; border-radius: var(--radius-sm); background: var(--warn-soft); border: 1px solid color-mix(in srgb, #d97706 28%, var(--border)); font-size: 14px; }
+.demo-banner a { font-weight: 600; white-space: nowrap; }
+.tag.demo-open { background: var(--accent-soft); color: var(--accent); font-weight: 600; margin-left: 6px; vertical-align: 1px; }
+.deck.locked, .sub-locked, .locked-card { opacity: .54; cursor: not-allowed; user-select: none; -webkit-user-select: none; background: var(--surface-2); border-style: dashed; }
+.deck.locked:hover { border-color: var(--border); }
+.sub-locked { display: flex; flex-direction: column; padding: 10px 12px; border: 1px dashed var(--border); border-radius: var(--radius-sm); }
+.locked-card { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 14px 16px; border: 1px dashed var(--border); border-radius: var(--radius); }
+.lock-pill { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 99px; border: 1px solid var(--border); background: var(--surface); font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.locked-btn:disabled { opacity: .52; cursor: not-allowed; }
+.locked-notice { text-align: left; }
+@media (max-width: 760px) {
+  .demo-bar { margin-left: auto; }
+  .demo-pill { padding: 4px 8px; font-size: 12px; }
+  .demo-banner { font-size: 13.5px; padding: 10px 12px; }
+  .locked-card { flex-direction: column; align-items: flex-start; }
+}
