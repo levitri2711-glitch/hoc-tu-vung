@@ -1,7 +1,7 @@
 // Service worker: lưu giao diện để mở được khi mất mạng; không lưu dữ liệu gọi máy chủ (POST) hay tài nguyên bên ngoài.
-const VERSION = 'vol-shell-v8';
-const SHELL = ['./', 'index.html', 'app.css?v=8', 'config.js?v=8', 'icon.svg', 'manifest.webmanifest',
-  'js/parse.js?v=8', 'js/srs.js?v=8', 'js/demo.js?v=8', 'js/lib.js?v=8', 'js/grading.js?v=8', 'js/legal.js?v=8', 'js/app.js?v=8', 'js/exercises.js?v=8', 'js/manage.js?v=8'];
+const VERSION = 'vol-shell-v9';
+const SHELL = ['./', 'index.html', 'app.css?v=9', 'config.js?v=9', 'icon.svg', 'manifest.webmanifest',
+  'js/parse.js?v=9', 'js/srs.js?v=9', 'js/demo.js?v=9', 'js/lib.js?v=9', 'js/grading.js?v=9', 'js/legal.js?v=9', 'js/app.js?v=9', 'js/exercises.js?v=9', 'js/manage.js?v=9'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

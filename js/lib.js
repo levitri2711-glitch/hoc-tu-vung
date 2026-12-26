@@ -53,8 +53,17 @@
       }
       return data.data;
     },
-    setSession(s) { Api.demo = false; SS.del('vol.demo'); Api.session = s; LS.set('vol.session', s); },
-    logout() { Api.demo = false; SS.del('vol.demo'); Api.session = null; ['vol.session', 'vol.user', 'vol.progress', 'vol.pending', 'vol.notified', 'vol.decks'].forEach(LS.del); Object.assign(Progress, { items: {}, pending: {}, attempts: [] }); },
+    setSession(s) {
+      const changed = Api.session && Api.session !== s;
+      Api.demo = false; SS.del('vol.demo'); Api.session = s; LS.set('vol.session', s);
+      if (changed) Cache.clear();
+    },
+    logout() {
+      Api.demo = false; SS.del('vol.demo'); Api.session = null;
+      ['vol.session', 'vol.user', 'vol.progress', 'vol.pending', 'vol.notified', 'vol.decks'].forEach(LS.del);
+      Object.assign(Progress, { items: {}, pending: {}, attempts: [] });
+      Cache.clear();
+    },
   };
 
   // ---------- IndexedDB (bộ nhớ đệm bộ từ) ----------
@@ -91,6 +100,12 @@
       if (!db) return;
       try { db.transaction('kv', 'readwrite').objectStore('kv').put(v, k); } catch (e) { /* bỏ qua */ }
     },
+    async clear() {
+      Cache.mem.clear();
+      const db = await Cache.open();
+      if (!db) return;
+      try { db.transaction('kv', 'readwrite').objectStore('kv').clear(); } catch (e) { /* bỏ qua */ }
+    },
   };
 
   // ---------- Dữ liệu bộ từ ----------
@@ -123,18 +138,21 @@
     },
   };
 
-  // Đoạn văn gốc của bộ con (bài đọc / transcript), có cache.
-  Data.passages = async function (subId) {
+  // Đoạn văn gốc của bộ con (bài đọc / transcript), có cache theo updated_at của bộ.
+  Data.passages = async function (subId, force) {
     if (Api.isDemo()) {
       try { return await Api.call('deckPassages', { deck_id: subId }); } catch (e) { return []; }
     }
+    const d = Data.deck(subId);
+    const ver = d ? String(d.updated_at || '') : '';
     const key = 'passages:' + subId;
-    let v = await Cache.get(key);
-    if (!v) {
-      try { v = await Api.call('deckPassages', { deck_id: subId }); } catch (e) { v = []; }
-      await Cache.set(key, v);
-    }
-    return v;
+    const cached = await Cache.get(key);
+    const hasFresh = !force && cached && !Array.isArray(cached) && Array.isArray(cached.items) && (!ver || cached.updated_at === ver);
+    if (hasFresh) return cached.items;
+    let items;
+    try { items = await Api.call('deckPassages', { deck_id: subId }); } catch (e) { items = Array.isArray(cached) ? cached : (cached && Array.isArray(cached.items) ? cached.items : []); }
+    await Cache.set(key, { updated_at: ver, items });
+    return items;
   };
 
   // ---------- Tiến độ (đồng bộ máy chủ, lưu tạm trên máy) ----------
